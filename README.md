@@ -12,20 +12,26 @@ A tab-bar plugin that renders tabs in two levels. A tab named `group/name` colla
 
 A status-line plugin that shows the focused tab's workbench session: the agent account answering it (colored by runtime), any queued migrate or handoff target, and spend. Reads `workbench tab info`.
 
-## Planned
-
 ### context-rail
 
-A narrow side-pane plugin for the session-centric layout (once the editor and files panes are removed). For the current session it shows its workstream, Jira, and worktree or branch, plus the sibling sessions in its group with their state and spend, so a session's identity and its group are always on screen. This is the observability surface that keeps multi-session work from crossing wires.
+A side-pane plugin: the navigation menu for a workbench instance. It shows the director and every workstream as a folding tree, with each session's state (awake, stopped, dormant), the issue it is on and its latest status line. Reads `workbench stream list <instance> --json` every few seconds and on tab change.
+
+- Go to a session, or fold and unfold a workstream: left click, or `Enter`.
+- Expand or contract (wake or dismiss a worker, open or close a whole workstream): right click, or `x`, then confirm.
+- Move: `j`/`k` or arrows; `Tab` and `Shift-Tab` jump between workstreams.
+- Filter: `/` then type (matches names, issue keys, titles and status lines); `d` or the `[awake]` chip hides everything dormant; `Esc` clears.
+- `e` unfolds every workstream, `c` folds them all.
+
+Keys work when the rail pane has focus. Each tab has its own rail, so fold state, filter and selection are per tab. Enable it per instance with `rail: true` in `workspaces.yaml`.
 
 ## Build
 
 Requires the `wasm32-wasip1` target: `rustup target add wasm32-wasip1`.
 
-    make           # build both plugins (release, wasm32-wasip1)
+    make           # build the plugins (release, wasm32-wasip1)
     make install   # build, then install to ~/.config/zellij/plugins/
 
-Installed as `tab_groups.wasm` and `tab_stats.wasm`. Reference one from a zellij layout with `plugin location="file:~/.config/zellij/plugins/<name>.wasm"`.
+Installed as `tab_groups.wasm`, `tab_stats.wasm` and `context_rail.wasm`. Reference one from a zellij layout with `plugin location="file:~/.config/zellij/plugins/<name>.wasm"`.
 
 ## License
 
