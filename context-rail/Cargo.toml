@@ -6,6 +6,14 @@ license = "Apache-2.0"
 description = "Zellij side-pane plugin: shows the focused session's context and its group's roster for the workbench workspace manager."
 repository = "https://github.com/hexfusion/zellij-workbench-plugins"
 
+[lib]
+name = "context_rail"
+path = "src/lib.rs"
+
+[[bin]]
+name = "context-rail"
+path = "src/main.rs"
+
 [dependencies]
 zellij-tile = "0.44"
 serde = { version = "1", features = ["derive"] }
