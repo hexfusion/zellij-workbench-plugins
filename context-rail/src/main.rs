@@ -42,6 +42,15 @@ struct State {
     tree: Tree,
     loaded: bool,
     pending: bool,
+    /// True while this rail's tab is not the one on screen. A hidden rail
+    /// drops its tab subscription and stops polling: every tab carries a
+    /// rail, and each event costs real time in zellij's plugin engine, so a
+    /// session with many tabs must not have every rail reacting at once.
+    hidden: bool,
+    /// True while a refresh timer is pending for this rail.
+    timer_armed: bool,
+    /// The last tree output, to skip repainting when nothing changed.
+    last_tree: Vec<u8>,
     overrides: BTreeMap<String, bool>,
     filter: Filter,
     mode: Mode,
@@ -240,9 +249,11 @@ impl ZellijPlugin for State {
             EventType::PermissionRequestResult,
             EventType::Mouse,
             EventType::Key,
+            EventType::Visible,
         ]);
         self.instance = std::env::var("ZELLIJ_SESSION_NAME").unwrap_or_default();
         set_timeout(REFRESH_SECS);
+        self.timer_armed = true;
         self.refresh();
     }
 
@@ -257,7 +268,31 @@ impl ZellijPlugin for State {
                         self.refresh();
                     }
                 }
+                // Mode updates carry the whole keymap and arrive on every tab
+                // switch; once the session name is known they are not needed.
+                if !self.instance.is_empty() {
+                    unsubscribe(&[EventType::ModeUpdate]);
+                }
                 false
+            },
+            Event::Visible(visible) => {
+                if visible {
+                    self.hidden = false;
+                    subscribe(&[EventType::TabUpdate]);
+                    self.pending = false;
+                    self.refresh();
+                    if !self.timer_armed {
+                        set_timeout(REFRESH_SECS);
+                        self.timer_armed = true;
+                    }
+                    true
+                } else {
+                    if !self.hidden {
+                        self.hidden = true;
+                        unsubscribe(&[EventType::TabUpdate]);
+                    }
+                    false
+                }
             },
             Event::PermissionRequestResult(_) => {
                 // The first fetch in load() runs before permission is granted
@@ -276,6 +311,11 @@ impl ZellijPlugin for State {
                 true
             },
             Event::Timer(_) => {
+                if self.hidden {
+                    // Let the timer lapse; showing the tab arms it again.
+                    self.timer_armed = false;
+                    return false;
+                }
                 self.refresh();
                 set_timeout(REFRESH_SECS);
                 false
@@ -289,6 +329,10 @@ impl ZellijPlugin for State {
                     return true;
                 }
                 self.pending = false;
+                if self.loaded && exit == Some(0) && stdout == self.last_tree {
+                    return false;
+                }
+                self.last_tree = stdout.clone();
                 match serde_json::from_slice::<Vec<Tree>>(&stdout) {
                     Ok(mut trees) if !trees.is_empty() => {
                         self.tree = trees.remove(0);

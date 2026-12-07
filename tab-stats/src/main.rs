@@ -15,6 +15,11 @@ struct State {
     pending_agent: String,
     /// True while a `tab info` call is in flight.
     pending: bool,
+    /// True while this bar's tab is not on screen; a hidden bar drops its tab
+    /// subscription and stops polling.
+    hidden: bool,
+    /// True while a refresh timer is pending.
+    timer_armed: bool,
 }
 
 const REFRESH_SECS: u64 = 5;
@@ -37,6 +42,7 @@ impl ZellijPlugin for State {
         self.text = format!(" {} ", self.instance);
 
         set_timeout(REFRESH_SECS as f64);
+        self.timer_armed = true;
     }
 
     fn update(&mut self, event: Event) -> bool {
@@ -57,12 +63,26 @@ impl ZellijPlugin for State {
             }
             Event::Visible(visible) => {
                 if visible {
+                    self.hidden = false;
+                    subscribe(&[EventType::TabUpdate]);
                     self.pending = false;
                     self.request_refresh();
+                    if !self.timer_armed {
+                        set_timeout(REFRESH_SECS as f64);
+                        self.timer_armed = true;
+                    }
                     return true;
+                } else if !self.hidden {
+                    self.hidden = true;
+                    unsubscribe(&[EventType::TabUpdate]);
                 }
             }
             Event::Timer(_) => {
+                if self.hidden {
+                    // Let the timer lapse; showing the tab arms it again.
+                    self.timer_armed = false;
+                    return false;
+                }
                 self.request_refresh();
                 set_timeout(REFRESH_SECS as f64);
                 return false;
