@@ -15,6 +15,14 @@ struct State {
     tabs: Vec<TabInfo>,
     /// Clickable regions from the last render: (row, start_col, end_col, tab position).
     hits: Vec<(usize, usize, usize, usize)>,
+    /// True while this bar's tab is not on screen. Every tab carries a bar, so
+    /// a hidden one drops its tab subscription instead of redrawing unseen.
+    hidden: bool,
+}
+
+/// What the bar draws from: tab order, names and which one is active.
+fn shape(tabs: &[TabInfo]) -> Vec<(usize, &str, bool)> {
+    tabs.iter().map(|t| (t.position, t.name.as_str(), t.active)).collect()
 }
 
 /// The group a tab belongs to: the segment before the first '.', if any.
@@ -28,14 +36,30 @@ impl ZellijPlugin for State {
             PermissionType::ReadApplicationState,
             PermissionType::ChangeApplicationState,
         ]);
-        subscribe(&[EventType::TabUpdate, EventType::Mouse]);
+        subscribe(&[EventType::TabUpdate, EventType::Mouse, EventType::Visible]);
     }
 
     fn update(&mut self, event: Event) -> bool {
         match event {
             Event::TabUpdate(tabs) => {
+                // A tab switch sends many updates; redraw only when the bar
+                // would actually look different.
+                let changed = shape(&tabs) != shape(&self.tabs);
                 self.tabs = tabs;
-                true
+                changed
+            },
+            Event::Visible(visible) => {
+                if visible {
+                    self.hidden = false;
+                    subscribe(&[EventType::TabUpdate]);
+                    true
+                } else {
+                    if !self.hidden {
+                        self.hidden = true;
+                        unsubscribe(&[EventType::TabUpdate]);
+                    }
+                    false
+                }
             },
             Event::Mouse(Mouse::LeftClick(line, col)) => {
                 let row = usize::try_from(line).unwrap_or(0);
